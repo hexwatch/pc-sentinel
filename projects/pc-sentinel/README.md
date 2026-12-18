@@ -72,7 +72,7 @@ dependencies; it only uses Python's standard library and what Windows already
 has.
 
 ```powershell
-git clone https://github.com/hdsdds813-collab/project-lab
+git clone https://github.com/hexwatch/project-lab
 cd project-lab\projects\pc-sentinel
 pip install .
 

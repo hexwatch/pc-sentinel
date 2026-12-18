@@ -17,6 +17,10 @@ classifiers = [
     "Environment :: Console",
 ]
 
+[project.urls]
+Homepage = "https://github.com/hexwatch/project-lab/tree/main/projects/pc-sentinel"
+Issues = "https://github.com/hexwatch/project-lab/issues"
+
 [project.scripts]
 pc-sentinel = "pc_sentinel.cli:main"
 

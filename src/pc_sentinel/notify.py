@@ -45,10 +45,11 @@ def build_message(alerts: list[Finding], resolved: list[dict], explanation: str 
         return None
     host = host or machine_name()
     worst = max((f.severity for f in alerts), default=Severity.INFO)
-    if len(alerts) == 1 and not resolved:
-        title = f"{host}: {alerts[0].title}"
+    first_line = lambda f: f.title.splitlines()[0]  # noqa: E731  (bilingual titles: English line)
+    if len(alerts) == 1:
+        title = f"{host}: {first_line(alerts[0])}"
     elif alerts:
-        title = f"{host}: {len(alerts)} problems found" if len(alerts) > 1 else f"{host}: {alerts[0].title}"
+        title = f"{host}: {len(alerts)} problems found"
     else:
         title = f"{host}: problem cleared" if len(resolved) == 1 else f"{host}: {len(resolved)} problems cleared"
 
@@ -95,13 +96,13 @@ class NtfyNotifier(Notifier):
             raise ValueError("ntfy.topic is empty; run `pc-sentinel init` to make one")
 
     def send(self, msg: Message) -> None:
-        headers = {"Title": msg.title.encode("utf-8").decode("latin-1", "replace"),
-                   "Priority": self.PRIORITY[msg.severity], "Tags": ",".join(msg.tags),
-                   "Content-Type": "text/plain; charset=utf-8"}
+        # JSON publishing: unlike HTTP headers it carries any language (Arabic titles included)
+        payload = {"topic": self.cfg.topic, "title": msg.title, "message": msg.body,
+                   "priority": int(self.PRIORITY[msg.severity]), "tags": msg.tags}
+        headers = {"Content-Type": "application/json"}
         if self.token:
             headers["Authorization"] = f"Bearer {self.token}"
-        url = f"{self.cfg.server.rstrip('/')}/{self.cfg.topic}"
-        status = self.post(url, msg.body.encode("utf-8"), headers)
+        status = self.post(self.cfg.server.rstrip("/") + "/", json.dumps(payload).encode("utf-8"), headers)
         if status >= 300:
             raise RuntimeError(f"ntfy answered HTTP {status}")
 

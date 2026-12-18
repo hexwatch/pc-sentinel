@@ -1,0 +1,41 @@
+name: release
+
+# Push a tag like v0.2.0: GitHub builds the Windows download, runs the
+# end-to-end test on it, and attaches it (with its SHA-256) to the release.
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install pyinstaller==6.*
+      - name: Version matches the tag
+        run: |
+          $v = (Select-String -Path src/pc_sentinel/__init__.py -Pattern '__version__ = "(.+)"').Matches[0].Groups[1].Value
+          if ("v$v" -ne "${{ github.ref_name }}") { throw "tag ${{ github.ref_name }} != version $v" }
+          "VERSION=$v" | Out-File -Append -Encoding ascii $env:GITHUB_ENV
+      - run: python -m unittest discover -s tests
+      - run: pyinstaller --noconfirm --clean packaging/pc-sentinel.spec
+      - name: End-to-end test on the built .exe
+        run: python tests/e2e_windows.py dist/PC-Sentinel/pc-sentinel.exe
+      - name: Package
+        run: |
+          Copy-Item README.md, LICENSE dist/PC-Sentinel/
+          Compress-Archive -Path dist/PC-Sentinel -DestinationPath "PC-Sentinel-$env:VERSION-windows-x64.zip"
+          Get-FileHash "PC-Sentinel-$env:VERSION-windows-x64.zip" -Algorithm SHA256 | ForEach-Object { "$($_.Hash.ToLower())  PC-Sentinel-$env:VERSION-windows-x64.zip" } | Out-File -Encoding ascii SHA256SUMS.txt
+      - name: Attach to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view "${{ github.ref_name }}" 2>$null
+          if ($LASTEXITCODE -ne 0) { gh release create "${{ github.ref_name }}" --title "PC Sentinel $env:VERSION" --notes "See CHANGELOG.md" }
+          gh release upload "${{ github.ref_name }}" "PC-Sentinel-$env:VERSION-windows-x64.zip" SHA256SUMS.txt --clobber

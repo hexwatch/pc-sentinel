@@ -12,7 +12,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from pc_sentinel import checks, config, explain, notify, runner  # noqa: E402
+from pc_sentinel import checks, config, explain, notify, runner, scam  # noqa: E402
 from pc_sentinel.models import EVENT, Finding, Severity  # noqa: E402
 from pc_sentinel.state import State  # noqa: E402
 
@@ -244,11 +244,14 @@ class NotifyTests(unittest.TestCase):
         c = cfg()
         c.ntfy.enabled, c.ntfy.topic = True, "pc-sentinel-t"
         n = notify.NtfyNotifier(c, self.post)
-        n.send(notify.Message("PC1: Drive C: is almost full", "body \u2713", Severity.CRITICAL, ["warning"]))
+        n.send(notify.Message("PC1: \u0627\u062d\u062a\u0645\u0627\u0644 \u0627\u062d\u062a\u064a\u0627\u0644", "body \u2713", Severity.CRITICAL, ["warning"]))
         url, body, headers = self.calls[0]
-        self.assertEqual(url, "https://ntfy.sh/pc-sentinel-t")
-        self.assertEqual(headers["Priority"], "5")
-        self.assertEqual(body.decode("utf-8"), "body \u2713")
+        self.assertEqual(url, "https://ntfy.sh/")
+        sent = json.loads(body.decode("utf-8"))
+        self.assertEqual(sent["topic"], "pc-sentinel-t")
+        self.assertEqual(sent["priority"], 5)
+        self.assertEqual(sent["title"], "PC1: \u0627\u062d\u062a\u0645\u0627\u0644 \u0627\u062d\u062a\u064a\u0627\u0644")   # Arabic survives (JSON, not a header)
+        self.assertEqual(sent["message"], "body \u2713")
         self.assertNotIn("Authorization", headers)
 
     def test_ntfy_without_topic_is_a_setup_problem(self):
@@ -352,7 +355,135 @@ class Recorder(notify.Notifier):
         self.sent.append(msg)
 
 
+def win(exe, title, pid=10):
+    return {"pid": pid, "exe": exe, "title": title, "hung": False}
+
+
+class ScamTests(unittest.TestCase):
+    def ev(self, procs=(), wins=(), **kw):
+        kw.setdefault("trusted", [])
+        kw.setdefault("extra_keywords", [])
+        return scam.evaluate(list(procs), list(wins), 1, **kw)
+
+    def test_nothing_open_is_quiet(self):
+        self.assertEqual(self.ev(wins=[win("chrome.exe", "Al Rajhi Bank - Online Banking")]), [])
+
+    def test_remote_tool_window_is_a_warning(self):
+        fs = self.ev(wins=[win("AnyDesk.exe", "AnyDesk"), win("notepad.exe", "notes")])
+        self.assertEqual(len(fs), 1)
+        self.assertEqual(fs[0].severity, Severity.WARNING)
+        self.assertEqual(fs[0].key, "scam:remote:anydesk")
+        self.assertFalse(fs[0].sustain)
+
+    def test_tray_only_tool_is_ignored_but_session_only_process_counts(self):
+        # AnyDesk sitting in the tray: process, no window -> not "in use"
+        self.assertEqual(self.ev(procs=[{"pid": 1, "exe": "AnyDesk.exe", "session": 1}]), [])
+        # Quick Assist only runs during a session
+        fs = self.ev(procs=[{"pid": 2, "exe": "QuickAssist.exe", "session": 1}])
+        self.assertEqual(fs[0].key, "scam:remote:quick assist")
+        # ...but not in another user's session or as a service
+        self.assertEqual(self.ev(procs=[{"pid": 2, "exe": "QuickAssist.exe", "session": 0}]), [])
+
+    def test_remote_plus_bank_is_critical_with_popup(self):
+        fs = self.ev(wins=[win("TeamViewer.exe", "TeamViewer"),
+                           win("msedge.exe", "Online Banking | Wells Fargo - Microsoft Edge")], language="en")
+        self.assertEqual(len(fs), 1)
+        f = fs[0]
+        self.assertEqual((f.key, f.severity), ("scam:remote+money", Severity.CRITICAL))
+        self.assertTrue(f.data["popup"])
+        self.assertIn("Wells Fargo", f.detail)
+        self.assertIn("hang up", f.advice)
+
+    def test_bank_word_outside_a_browser_does_not_count(self):
+        fs = self.ev(wins=[win("AnyDesk.exe", "AnyDesk"), win("WINWORD.EXE", "Bank statement.docx - Word")])
+        self.assertEqual(fs[0].severity, Severity.WARNING)
+
+    def test_keywords_whole_words_for_latin_anywhere_for_arabic(self):
+        pat = scam._keyword_regex(scam.MONEY_KEYWORDS)
+        self.assertTrue(pat.search("PayPal: Send money"))
+        self.assertTrue(pat.search("مصرف الراجحي"))
+        self.assertTrue(pat.search("البنك الأهلي السعودي"))       # بنك inside البنك
+        self.assertFalse(pat.search("Snowboarding tips - YouTube"))  # "ing" is not a word here
+        self.assertFalse(pat.search("Bankruptcy of Rome - Wikipedia"))
+        self.assertFalse(pat.search("Weather in Riyadh"))
+
+    def test_trusted_tools_are_ignored(self):
+        self.assertEqual(self.ev(wins=[win("TeamViewer.exe", "TeamViewer")], trusted=["teamviewer"]), [])
+
+    def test_extra_keywords(self):
+        fs = self.ev(wins=[win("rustdesk.exe", "RustDesk"), win("firefox.exe", "MyCreditCo login")],
+                     extra_keywords=["MyCreditCo"])
+        self.assertEqual(fs[0].severity, Severity.CRITICAL)
+
+    def test_arabic_and_bilingual_text(self):
+        fs = self.ev(wins=[win("AnyDesk.exe", "AnyDesk"), win("chrome.exe", "مصرف الراجحي")], language="both")
+        self.assertIn("Possible scam", fs[0].title.splitlines()[0])
+        self.assertIn("احتمال احتيال", fs[0].title)
+        title, body = scam.popup_text(fs[0], "both")
+        self.assertIn("STOP", title)
+        self.assertIn("توقف", title)
+        self.assertIn("AnyDesk", body)
+        self.assertIn("اتصل ببنكك", body)
+
+    def test_popup_runs_in_a_thread(self):
+        shown = []
+        f = self.ev(wins=[win("AnyDesk.exe", "x"), win("chrome.exe", "PayPal")])[0]
+        scam.show_popup(f, "en", box=lambda t, b: shown.append(t)).join(2)
+        self.assertEqual(shown, ["STOP - possible scam"])
+
+    def test_config_section(self):
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d) / "s.toml"
+            p.write_text('[scam]\ntrusted_tools = ["AnyDesk"]\nlanguage = "ar"\n', encoding="utf-8")
+            c = config.load(p)
+            self.assertEqual(c.scam.trusted_tools, ["AnyDesk"])
+            p.write_text('[scam]\nlanguage = "fr"\n', encoding="utf-8")
+            with self.assertRaises(ValueError):
+                config.load(p)
+
+
 class RunnerTests(unittest.TestCase):
+    def test_scam_popup_and_alert_in_one_cycle(self):
+        def fake_scam(ctx):
+            return scam.evaluate([], [win("AnyDesk.exe", "AnyDesk"), win("chrome.exe", "PayPal")], 1,
+                                 trusted=[], extra_keywords=[], language="en")
+        popups, rec = [], Recorder()
+        r = runner.cycle(cfg(), State(None), [rec], registry={"scam": fake_scam},
+                         explainer=lambda a, c: "", popup=lambda f, lang: popups.append(f.key), now=T0)
+        self.assertEqual(popups, ["scam:remote+money"])
+        self.assertEqual(r.popups, 1)
+        self.assertEqual(rec.sent[0].severity, Severity.CRITICAL)
+
+    def test_fast_cycle_does_not_clear_slow_problems(self):
+        st, rec = State(None), Recorder()
+        reg = {"disk": lambda ctx: [checks.evaluate_disk("C:\\", 500 * GB, 10 * GB, ctx.cfg)],
+               "scam": lambda ctx: []}
+        runner.cycle(cfg(), st, [rec], registry=reg, explainer=lambda a, c: "", now=T0)
+        r = runner.cycle(cfg(), st, [rec], registry=reg, only={"scam"}, explainer=lambda a, c: "",
+                         now=T0 + timedelta(seconds=15))
+        self.assertEqual(r.ran, {"scam"})
+        self.assertEqual(r.resolved, [])                 # disk wasn't checked, so it isn't "cleared"
+        self.assertIn("disk:C:", st.alerted)
+
+    def test_loop_runs_fast_checks_between_full_ones(self):
+        c = cfg(interval_seconds=60, fast_interval_seconds=15)
+        t = [0.0]
+        calls = []
+        orig = runner.cycle
+
+        def fake_cycle(cfg_, state, notifiers, only=None, **kw):
+            calls.append("full" if only is None else "fast")
+            return runner.CycleResult()
+
+        runner.cycle = fake_cycle
+        try:
+            runner.loop(c, State(None), [], stop=lambda: len(calls) >= 9,
+                        clock=lambda: t[0], sleep=lambda s: t.__setitem__(0, t[0] + s))
+        finally:
+            runner.cycle = orig
+        self.assertEqual(calls, ["full", "fast", "fast", "fast", "full", "fast", "fast", "fast", "full"])
+
+
     def test_cycle_end_to_end(self):
         def disk(ctx):
             return [checks.evaluate_disk("C:\\", 500 * GB, 10 * GB, ctx.cfg)]
@@ -369,7 +500,8 @@ class RunnerTests(unittest.TestCase):
         self.assertEqual(r.send_errors, ["rec: offline"])
         self.assertEqual(r.errors[0].check, "events")
         self.assertIsNone(st.last_event_scan)   # events failed, so rescan that window next time
-        r2 = runner.cycle(cfg(), st, [rec], registry={"disk": disk}, explainer=lambda a, c: "", now=T0)
+        r2 = runner.cycle(cfg(), st, [rec], registry={"disk": disk, "events": lambda ctx: []},
+                          explainer=lambda a, c: "", now=T0)
         self.assertEqual(r2.alerts, [])          # cooldown
         self.assertEqual(st.last_event_scan, T0)
 

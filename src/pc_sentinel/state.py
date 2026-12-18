@@ -28,6 +28,7 @@ class State:
     def __init__(self, path: Path | None):
         self.path = path
         self.streak: dict[str, int] = {}
+        self.streak_check: dict[str, str] = {}  # key -> check that produced it
         self.alerted: dict[str, dict] = {}     # key -> {"at", "severity", "title", "kind"}
         self.last_event_scan: datetime | None = None
         self._load()
@@ -41,6 +42,7 @@ class State:
         except (OSError, ValueError):
             return  # a damaged state file only means a few repeated alerts
         self.streak = {k: int(v) for k, v in raw.get("streak", {}).items()}
+        self.streak_check = dict(raw.get("streak_check", {}))
         self.alerted = raw.get("alerted", {})
         if raw.get("last_event_scan"):
             self.last_event_scan = datetime.fromisoformat(raw["last_event_scan"])
@@ -48,7 +50,7 @@ class State:
     def save(self) -> None:
         if not self.path:
             return
-        data = {"streak": self.streak, "alerted": self.alerted,
+        data = {"streak": self.streak, "streak_check": self.streak_check, "alerted": self.alerted,
                 "last_event_scan": self.last_event_scan.isoformat() if self.last_event_scan else None}
         tmp = self.path.with_suffix(self.path.suffix + ".tmp")
         self.path.parent.mkdir(parents=True, exist_ok=True)
@@ -57,17 +59,23 @@ class State:
 
     # ------------------------------------------------------------- decisions
     def decide(self, findings: list[Finding], *, sustain_cycles: int, cooldown_minutes: int,
-               failed_checks: set[str] = frozenset(), now: datetime | None = None) -> Decision:
+               failed_checks: set[str] = frozenset(), ran_checks: set[str] | None = None,
+               now: datetime | None = None) -> Decision:
+        """`ran_checks`: the checks that ran this cycle. Problems found by a check
+        that didn't run are left alone (not counted as cleared). None = all ran."""
         now = now or datetime.now(timezone.utc)
         cooldown = timedelta(minutes=cooldown_minutes)
         seen = {f.key for f in findings}
+        ran = (lambda check: True) if ran_checks is None else (lambda check: check in ran_checks)
 
         # streaks: grow for what is present, reset for what is gone
         for f in findings:
             self.streak[f.key] = self.streak.get(f.key, 0) + 1
+            self.streak_check[f.key] = f.check
         for key in list(self.streak):
-            if key not in seen:
+            if key not in seen and ran(self.streak_check.get(key, "")):
                 del self.streak[key]
+                self.streak_check.pop(key, None)
 
         alerts = []
         for f in findings:
@@ -85,7 +93,7 @@ class State:
 
         resolved = []
         for key, prev in list(self.alerted.items()):
-            if key in seen:
+            if key in seen or not ran(prev.get("check", "")):
                 continue
             if prev.get("kind", CONDITION) != CONDITION:
                 # events never "resolve"; forget them once the cooldown is over

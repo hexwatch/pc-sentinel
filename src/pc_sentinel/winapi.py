@@ -122,26 +122,79 @@ def process_path(pid: int) -> str:
         k32.CloseHandle(h)
 
 
-def hung_windows() -> list[dict]:
-    """Visible top-level windows that Windows itself reports as Not Responding."""
+def visible_windows() -> list[dict]:
+    """Every visible top-level window: title, owning exe, pid, and whether it's Not Responding."""
     user32 = ctypes.windll.user32
     found: list[dict] = []
+    names: dict[int, str] = {}
     proto = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
 
     def callback(hwnd, _):
-        if user32.IsWindowVisible(hwnd) and user32.IsHungAppWindow(hwnd):
+        if user32.IsWindowVisible(hwnd):
             length = user32.GetWindowTextLengthW(hwnd)
             buf = ctypes.create_unicode_buffer(length + 1)
             user32.GetWindowTextW(hwnd, buf, length + 1)
             pid = wintypes.DWORD()
             user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
-            path = process_path(pid.value)
-            found.append({"pid": pid.value, "title": buf.value,
-                          "exe": os.path.basename(path) if path else f"pid {pid.value}"})
+            if pid.value not in names:
+                path = process_path(pid.value)
+                names[pid.value] = os.path.basename(path) if path else f"pid {pid.value}"
+            found.append({"pid": pid.value, "title": buf.value, "exe": names[pid.value],
+                          "hung": bool(user32.IsHungAppWindow(hwnd))})
         return True
 
     user32.EnumWindows(proto(callback), 0)
     return found
+
+
+def hung_windows() -> list[dict]:
+    """Visible top-level windows that Windows itself reports as Not Responding."""
+    return [w for w in visible_windows() if w["hung"]]
+
+
+class PROCESSENTRY32W(ctypes.Structure):
+    _fields_ = [("dwSize", wintypes.DWORD), ("cntUsage", wintypes.DWORD),
+                ("th32ProcessID", wintypes.DWORD), ("th32DefaultHeapID", ctypes.c_void_p),
+                ("th32ModuleID", wintypes.DWORD), ("cntThreads", wintypes.DWORD),
+                ("th32ParentProcessID", wintypes.DWORD), ("pcPriClassBase", ctypes.c_long),
+                ("dwFlags", wintypes.DWORD), ("szExeFile", ctypes.c_wchar * 260)]
+
+
+def running_processes() -> list[dict]:
+    """Every process: pid, exe name and Windows session (0 = services)."""
+    k32 = ctypes.windll.kernel32
+    k32.CreateToolhelp32Snapshot.restype = wintypes.HANDLE
+    snap = k32.CreateToolhelp32Snapshot(0x00000002, 0)  # TH32CS_SNAPPROCESS
+    if snap in (None, wintypes.HANDLE(-1).value):
+        raise ctypes.WinError()
+    out = []
+    try:
+        entry = PROCESSENTRY32W()
+        entry.dwSize = ctypes.sizeof(PROCESSENTRY32W)
+        ok = k32.Process32FirstW(snap, ctypes.byref(entry))
+        while ok:
+            session = wintypes.DWORD(0)
+            k32.ProcessIdToSessionId(entry.th32ProcessID, ctypes.byref(session))
+            out.append({"pid": entry.th32ProcessID, "exe": entry.szExeFile, "session": session.value})
+            ok = k32.Process32NextW(snap, ctypes.byref(entry))
+    finally:
+        k32.CloseHandle(snap)
+    return out
+
+
+def current_session() -> int:
+    session = wintypes.DWORD(0)
+    ctypes.windll.kernel32.ProcessIdToSessionId(os.getpid(), ctypes.byref(session))
+    return session.value
+
+
+MB_ICONWARNING, MB_TOPMOST, MB_SETFOREGROUND, MB_SYSTEMMODAL = 0x30, 0x40000, 0x10000, 0x1000
+
+
+def warning_box(title: str, text: str) -> None:
+    """A topmost warning dialog. Blocks until closed, so call it from a thread."""
+    ctypes.windll.user32.MessageBoxW(None, text, title,
+                                     MB_ICONWARNING | MB_TOPMOST | MB_SETFOREGROUND | MB_SYSTEMMODAL)
 
 
 def uptime_seconds() -> float:

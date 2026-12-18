@@ -66,8 +66,19 @@ class AiConfig:
 
 
 @dataclass
+class ScamConfig:
+    """Remote-access scam alarm (see scam.py)."""
+    enabled: bool = True
+    trusted_tools: list[str] = field(default_factory=list)   # e.g. ["TeamViewer"] if you use it yourself
+    money_keywords: list[str] = field(default_factory=list)  # extra bank/payment names to watch for
+    popup: bool = True                                        # warning on the PC screen when it's critical
+    language: str = "both"                                    # "en", "ar" or "both"
+
+
+@dataclass
 class Config:
     interval_seconds: int = 120
+    fast_interval_seconds: int = 15        # the scam alarm runs this often
     sustain_cycles: int = 3                # a sustained condition must repeat this many cycles
     cooldown_minutes: int = 120            # don't repeat the same alert sooner than this
     notify_resolved: bool = True
@@ -79,6 +90,7 @@ class Config:
     telegram: TelegramConfig = field(default_factory=TelegramConfig)
     desktop: DesktopConfig = field(default_factory=DesktopConfig)
     ai: AiConfig = field(default_factory=AiConfig)
+    scam: ScamConfig = field(default_factory=ScamConfig)
 
     def secret(self, env_name: str) -> str:
         return os.environ.get(env_name, "").strip()
@@ -101,7 +113,7 @@ def _apply(target, values: dict, where: str) -> None:
         setattr(target, name, value)
 
 
-SECTIONS = ("thresholds", "ntfy", "telegram", "desktop", "ai")
+SECTIONS = ("thresholds", "ntfy", "telegram", "desktop", "ai", "scam")
 
 
 def load(path: Path | None) -> Config:
@@ -119,6 +131,8 @@ def load(path: Path | None) -> Config:
     for section in SECTIONS:
         if section in raw:
             _apply(getattr(cfg, section), raw[section], f"{section}.")
+    if cfg.scam.language not in ("en", "ar", "both"):
+        raise ValueError('scam.language must be "en", "ar" or "both"')
     # relative paths are relative to the config file, not wherever you ran it from
     base = path.parent
     if not cfg.state_path.is_absolute():
@@ -164,6 +178,16 @@ chat_id = ""
 
 [desktop]
 enabled = true
+
+[scam]
+# Remote-access scam alarm: warns when AnyDesk, TeamViewer, Quick Assist & co.
+# are controlling this PC, and raises the alarm (phone + a warning on this
+# screen) if a bank or payment page is open at the same time.
+enabled = true
+trusted_tools = []          # tools you use yourself, e.g. ["TeamViewer"]
+money_keywords = []         # your bank's name, if it isn't recognised
+popup = true
+language = "both"           # "en", "ar" (Arabic) or "both"
 
 [ai]
 # Plain-language explanation from a model running on this PC (Ollama,

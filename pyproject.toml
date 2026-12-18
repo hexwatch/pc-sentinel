@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "pc-sentinel"
-version = "0.1.0"
+version = "0.2.0"
 description = "Watches a Windows PC and tells your phone when something is wrong: malware, a frozen app, a dying disk, a crash."
 readme = "README.md"
 license = "MIT"

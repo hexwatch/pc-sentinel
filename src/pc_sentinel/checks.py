@@ -435,7 +435,13 @@ def check_reboot(ctx: Context) -> list[Finding]:
 
 # =================================================================== registry
 
+from . import scam  # noqa: E402  (scam.py needs nothing from this module)
+
+# run every fast_interval_seconds; everything else every interval_seconds
+FAST_CHECKS = {"scam"}
+
 ALL_CHECKS: dict[str, Callable[[Context], list[Finding]]] = {
+    "scam": scam.check,
     "disk": check_disk,
     "memory": check_memory,
     "cpu": check_cpu,

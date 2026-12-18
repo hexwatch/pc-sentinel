@@ -1,2 +1,2 @@
 """PC Sentinel: watches a Windows PC and tells your phone when something is wrong."""
-__version__ = "0.1.0"
+__version__ = "0.2.0"

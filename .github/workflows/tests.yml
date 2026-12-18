@@ -3,9 +3,11 @@ name: tests
 on:
   push:
   pull_request:
+  workflow_dispatch:
 
 jobs:
-  test:
+  unit:
+    name: unit tests (Python ${{ matrix.python }})
     runs-on: windows-latest
     strategy:
       fail-fast: false
@@ -25,3 +27,42 @@ jobs:
           pc-sentinel check
           # 0 = all clear, 1 = warnings, 2 = critical; anything else is a crash
           if ($LASTEXITCODE -gt 2) { exit $LASTEXITCODE } else { exit 0 }
+
+  e2e:
+    name: end-to-end (staged scam, real ntfy delivery, autostart)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install .
+      - name: End-to-end test
+        run: python tests/e2e_windows.py pc-sentinel
+
+  exe:
+    name: build the .exe and run the same end-to-end test on it
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install pyinstaller==6.*
+      - name: Build
+        run: pyinstaller --noconfirm --clean packaging/pc-sentinel.spec
+      - name: End-to-end test on the built .exe
+        run: python tests/e2e_windows.py dist/PC-Sentinel/pc-sentinel.exe
+      - name: Package
+        run: |
+          $v = (Select-String -Path src/pc_sentinel/__init__.py -Pattern '__version__ = "(.+)"').Matches[0].Groups[1].Value
+          Copy-Item README.md, LICENSE dist/PC-Sentinel/
+          Compress-Archive -Path dist/PC-Sentinel -DestinationPath "PC-Sentinel-$v-windows-x64.zip"
+          Get-FileHash "PC-Sentinel-$v-windows-x64.zip" -Algorithm SHA256 | ForEach-Object { "$($_.Hash.ToLower())  PC-Sentinel-$v-windows-x64.zip" } | Out-File -Encoding ascii SHA256SUMS.txt
+          Get-Content SHA256SUMS.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PC-Sentinel-windows-x64
+          path: |
+            PC-Sentinel-*-windows-x64.zip
+            SHA256SUMS.txt

@@ -22,7 +22,7 @@ it.
 
 ---
 
-## 2. Remote-Access Scam Alarm (Next)
+## 2. Remote-Access Scam Alarm (Built in 0.2)
 
 **Problem.** The most common way older people lose money online is a phone
 call from "Microsoft support" or "the bank". The caller talks them into

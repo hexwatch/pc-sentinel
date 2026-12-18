@@ -60,7 +60,7 @@ jobs:
           Compress-Archive -Path dist/PC-Sentinel -DestinationPath "PC-Sentinel-$v-windows-x64.zip"
           Get-FileHash "PC-Sentinel-$v-windows-x64.zip" -Algorithm SHA256 | ForEach-Object { "$($_.Hash.ToLower())  PC-Sentinel-$v-windows-x64.zip" } | Out-File -Encoding ascii SHA256SUMS.txt
           Get-Content SHA256SUMS.txt
-      - uses: actions/upload-artifact@v5
+      - uses: actions/upload-artifact@v6
         with:
           name: PC-Sentinel-windows-x64
           path: |

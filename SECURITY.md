@@ -24,7 +24,11 @@ Things worth reporting:
   driver or service.
 - It's read-only: it doesn't change, delete or "fix" anything on the PC.
 - Text sent to the desktop notification goes through stdin, never into a
-  command line.
+  command line. The autostart command passes paths to PowerShell through
+  environment variables, for the same reason.
+- The scam alarm reads process names and window titles only. It doesn't read
+  page contents, keystrokes or the screen, and it never closes or blocks
+  anything.
 - Tokens are read from environment variables, never from the settings file.
 - The optional AI explanation talks to a model on `127.0.0.1` unless you
   point it somewhere else.

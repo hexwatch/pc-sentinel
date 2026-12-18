@@ -1,0 +1,13 @@
+__pycache__/
+*.pyc
+*.egg-info/
+build/
+dist/
+.venv/
+venv/
+
+# local settings, state and logs: they contain your private ntfy topic
+sentinel.toml
+sentinel-state.json
+sentinel-state.json.tmp
+sentinel.log*

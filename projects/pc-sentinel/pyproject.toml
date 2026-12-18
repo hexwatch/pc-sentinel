@@ -1,0 +1,24 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "pc-sentinel"
+version = "0.1.0"
+description = "Watches a Windows PC and tells your phone when something is wrong: malware, a frozen app, a dying disk, a crash."
+readme = "README.md"
+license = "MIT"
+requires-python = ">=3.11"
+dependencies = []
+classifiers = [
+    "Operating System :: Microsoft :: Windows",
+    "Programming Language :: Python :: 3",
+    "Topic :: System :: Monitoring",
+    "Environment :: Console",
+]
+
+[project.scripts]
+pc-sentinel = "pc_sentinel.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]

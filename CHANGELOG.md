@@ -13,9 +13,11 @@ First release.
 - No spam: sustained-condition checks, cooldown per problem, escalation when
   something gets worse, one "cleared" message when it's fixed.
 - Optional plain-language explanation from a local model (any
-  OpenAI-compatible endpoint; Ollama by default).
+  OpenAI-compatible endpoint; Ollama by default). Thinking is switched off for
+  reasoning models such as Qwen3, which otherwise return an empty answer.
+  Tested with Qwen3.5-2B on llama.cpp: about 8 s per explanation on a laptop CPU.
 - `pc-sentinel check | run | init | test-notify`, plus a script that starts it
   at sign-in without admin rights.
 - Accepts settings files saved with a UTF-8 BOM, as Notepad and PowerShell 5
   write them.
-- 31 unit tests; CI on Windows with Python 3.11-3.13.
+- 32 unit tests; CI on Windows with Python 3.11-3.13.

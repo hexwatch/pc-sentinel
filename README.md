@@ -132,7 +132,7 @@ Tokens never go in the file. They're read from environment variables:
 ```powershell
 git clone https://github.com/hexwatch/pc-sentinel
 cd pc-sentinel
-python -m unittest discover -s tests     # 31 tests, run on every push
+python -m unittest discover -s tests     # 32 tests, run on every push
 pip install -e .                          # then: pc-sentinel check
 ```
 

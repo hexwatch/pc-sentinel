@@ -320,7 +320,15 @@ class ExplainTests(unittest.TestCase):
             srv.shutdown()
             srv.server_close()
         self.assertEqual(text, "The disk is nearly full. Free some space.")
-        self.assertIn("disk:C:", FakeModel.seen[-1]["messages"][1]["content"])
+        sent = FakeModel.seen[-1]
+        self.assertIn("disk:C:", sent["messages"][1]["content"])
+        # reasoning models must be told not to think, or they return no answer
+        self.assertIs(sent["chat_template_kwargs"]["enable_thinking"], False)
+        self.assertIs(sent["think"], False)
+
+    def test_most_urgent_fact_goes_first(self):
+        text = explain.facts([F("cpu", Severity.WARNING), F("defender:realtime", Severity.CRITICAL)])
+        self.assertTrue(text.startswith("- [critical] defender:realtime"))
 
     def test_model_down_means_no_explanation_not_an_error(self):
         c = cfg()

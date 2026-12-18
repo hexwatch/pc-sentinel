@@ -15,8 +15,10 @@ from .models import Finding
 
 SYSTEM_PROMPT = (
     "You help a non-expert understand a problem on their Windows PC. "
-    "You get the facts a monitoring tool collected. In at most 3 short sentences: "
-    "say what is most likely going on and the single safest next step. "
+    "You get the facts a monitoring tool collected, most urgent first. In at most 3 short sentences: "
+    "start with the most urgent fact, say what it likely means, and give the single safest next step. "
+    "Mention the other facts only briefly. Words like 'SettingsModifier' or 'Trojan' are threat names, "
+    "not programs on the PC. "
     "Use only the facts given; if they are not enough to tell, say so. "
     "Never suggest disabling security features, running downloaded scripts, or deleting system files."
 )
@@ -24,7 +26,7 @@ SYSTEM_PROMPT = (
 
 def facts(alerts: list[Finding]) -> str:
     lines = []
-    for f in alerts:
+    for f in sorted(alerts, key=lambda f: -f.severity):
         lines.append(f"- [{f.severity.label}] {f.title}. {f.detail}".strip())
     return "\n".join(lines)
 
@@ -35,9 +37,14 @@ def explain(alerts: list[Finding], cfg: Config, opener=urllib.request.urlopen) -
     payload = {
         "model": cfg.ai.model,
         "temperature": 0.2,
-        "max_tokens": 160,
+        "max_tokens": 300,
         "messages": [{"role": "system", "content": SYSTEM_PROMPT},
-                     {"role": "user", "content": "Facts:\n" + facts(alerts) + "\n/no_think"}],
+                     {"role": "user", "content": "Facts:\n" + facts(alerts)}],
+        # Reasoning models (Qwen3, DeepSeek-R1, ...) otherwise spend the whole
+        # budget "thinking" and return no answer. llama.cpp and vLLM read
+        # chat_template_kwargs; Ollama reads think. Other servers ignore both.
+        "chat_template_kwargs": {"enable_thinking": False},
+        "think": False,
     }
     headers = {"Content-Type": "application/json"}
     key = cfg.secret(cfg.ai.key_env)

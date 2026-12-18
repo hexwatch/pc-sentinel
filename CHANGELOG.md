@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.2.0 — 2026-12-18
+
+- **Remote-access scam alarm.** Warns when AnyDesk, TeamViewer, Quick Assist,
+  UltraViewer, RustDesk, ScreenConnect or similar tools are in use. If a bank,
+  payment, crypto or gift card page is open at the same time, it sends a
+  critical alert and shows a full-screen warning on the PC. English and Arabic.
+  Checks every 15 seconds.
+- **Windows download.** `PC-Sentinel-0.2.0-windows-x64.zip` runs without
+  Python. It's built and tested on GitHub's servers for every release.
+- **`pc-sentinel install / uninstall / status`.** Starts at sign-in through a
+  per-user scheduled task, with no admin rights. Replaces `install-task.ps1`.
+- Settings now default to `%LOCALAPPDATA%\PC Sentinel\sentinel.toml`.
+- ntfy alerts are sent as JSON, so Arabic and other non-Latin text arrives
+  intact.
+- A quick check no longer counts a problem from a slower check as "cleared".
+- 46 unit tests, plus an end-to-end test on a real Windows machine for every
+  push and every release.
 ## 0.1.0 — 2026-12-18
 
 First release.

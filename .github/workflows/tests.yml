@@ -14,8 +14,8 @@ jobs:
       matrix:
         python: ["3.11", "3.12", "3.13"]
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: ${{ matrix.python }}
       - name: Unit tests
@@ -32,8 +32,8 @@ jobs:
     name: end-to-end (staged scam, real ntfy delivery, autostart)
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: "3.12"
       - run: pip install .
@@ -44,8 +44,8 @@ jobs:
     name: build the .exe and run the same end-to-end test on it
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: "3.12"
       - run: pip install pyinstaller==6.*
@@ -60,7 +60,7 @@ jobs:
           Compress-Archive -Path dist/PC-Sentinel -DestinationPath "PC-Sentinel-$v-windows-x64.zip"
           Get-FileHash "PC-Sentinel-$v-windows-x64.zip" -Algorithm SHA256 | ForEach-Object { "$($_.Hash.ToLower())  PC-Sentinel-$v-windows-x64.zip" } | Out-File -Encoding ascii SHA256SUMS.txt
           Get-Content SHA256SUMS.txt
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v5
         with:
           name: PC-Sentinel-windows-x64
           path: |

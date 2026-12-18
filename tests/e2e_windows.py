@@ -133,9 +133,14 @@ language = "both"
     say("\n[5] remote tool gone: the alarm clears")
     time.sleep(2)
     code, out, _ = pcs("run", "--once")
-    expect("0 alerts" in out, f"no alert after closing ({out.strip()})")
-    msgs = ntfy_poll(topic)
-    expect(any("cleared" in m.get("title", "") for m in msgs), "'problem cleared' message sent")
+    expect("0 alerts" in out and "ntfy" in out, f"no alert after closing, clear notice sent ({out.strip()})")
+    titles = []
+    for _ in range(8):  # give ntfy a moment to make the new message visible
+        titles = [m.get("title", "") for m in ntfy_poll(topic)]
+        if any("cleared" in t for t in titles):
+            break
+        time.sleep(3)
+    expect(any("cleared" in t for t in titles), f"'problem cleared' message arrived ({titles})")
 
     say("\n[6] install / status / uninstall")
     code, out, err = pcs("install", "--no-start")

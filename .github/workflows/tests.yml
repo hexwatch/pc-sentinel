@@ -1,20 +1,16 @@
-name: pc-sentinel
+name: tests
 
 on:
   push:
-    paths: ["projects/pc-sentinel/**", ".github/workflows/pc-sentinel.yml"]
   pull_request:
-    paths: ["projects/pc-sentinel/**"]
 
 jobs:
   test:
     runs-on: windows-latest
     strategy:
+      fail-fast: false
       matrix:
-        python: ["3.11", "3.13"]
-    defaults:
-      run:
-        working-directory: projects/pc-sentinel
+        python: ["3.11", "3.12", "3.13"]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -22,8 +18,10 @@ jobs:
           python-version: ${{ matrix.python }}
       - name: Unit tests
         run: python -m unittest discover -s tests -v
-      - name: Install and run a real check
+      - name: Install and run a real check on the runner
         run: |
           pip install .
           pc-sentinel --version
-          pc-sentinel check; if ($LASTEXITCODE -gt 2) { exit $LASTEXITCODE } else { exit 0 }
+          pc-sentinel check
+          # 0 = all clear, 1 = warnings, 2 = critical; anything else is a crash
+          if ($LASTEXITCODE -gt 2) { exit $LASTEXITCODE } else { exit 0 }

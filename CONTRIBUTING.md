@@ -15,8 +15,7 @@ happened and, if you can, the Event Viewer entry it should have caught.
 - Keep PC Sentinel dependency-free (standard library only).
 - New checks go in `checks.py`. Split the Windows call from the decision, and
   add a test for the decision part.
-- Run `python -m unittest discover -s tests` from `projects/pc-sentinel`
-  before you push.
+- Run `python -m unittest discover -s tests` before you push.
 - Tools in this repo never change the PC without the user's confirmation.
 
 **Security issues** (for example a way to inject commands through a window

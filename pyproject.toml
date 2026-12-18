@@ -18,8 +18,9 @@ classifiers = [
 ]
 
 [project.urls]
-Homepage = "https://github.com/hexwatch/project-lab/tree/main/projects/pc-sentinel"
-Issues = "https://github.com/hexwatch/project-lab/issues"
+Homepage = "https://github.com/hexwatch/pc-sentinel"
+Issues = "https://github.com/hexwatch/pc-sentinel/issues"
+Changelog = "https://github.com/hexwatch/pc-sentinel/blob/main/CHANGELOG.md"
 
 [project.scripts]
 pc-sentinel = "pc_sentinel.cli:main"

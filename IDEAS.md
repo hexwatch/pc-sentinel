@@ -5,6 +5,9 @@ itself and talks to you on your phone.** Each idea starts from a common, real
 problem, says how it would work, and names the smallest first version worth
 shipping.
 
+Ideas 2-9 are planned as PC Sentinel features or as small companion tools
+that reuse its checks and notifiers.
+
 Status: **Built**: works, in this repo. **Next**: being designed.
 **Idea**: worth doing, not started.
 
@@ -12,7 +15,7 @@ Status: **Built**: works, in this repo. **Next**: being designed.
 
 ## 1. PC Sentinel: alerts when something is wrong (Built)
 
-See [projects/pc-sentinel](projects/pc-sentinel). It watches antivirus,
+This repository; see the [README](README.md). It watches antivirus,
 crashes, frozen apps, disk health and space, memory and CPU, and pushes
 plain-language alerts to your phone. Everything else on this list builds on
 it.

@@ -1,0 +1,29 @@
+name: Bug or false alarm
+description: Something broke, or PC Sentinel alerted about something that wasn't a problem
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What did you expect, and what did you get instead?
+    validations:
+      required: true
+  - type: textarea
+    id: output
+    attributes:
+      label: Output of `pc-sentinel check --json`
+      description: Remove anything personal first (your name in file paths, the PC name).
+      render: json
+  - type: input
+    id: windows
+    attributes:
+      label: Windows version
+      placeholder: Windows 11 24H2
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: PC Sentinel version
+      placeholder: output of `pc-sentinel --version`

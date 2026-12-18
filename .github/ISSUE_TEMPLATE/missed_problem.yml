@@ -1,0 +1,20 @@
+name: Missed problem
+description: Something was clearly wrong with the PC and PC Sentinel stayed quiet
+labels: [new check]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What went wrong on the PC
+      description: For example "the PC froze and I had to hold the power button" or "my antivirus expired".
+    validations:
+      required: true
+  - type: textarea
+    id: evidence
+    attributes:
+      label: Where Windows recorded it (if you know)
+      description: Event Viewer log, source and event ID, a Windows Security message, a screenshot...
+  - type: input
+    id: windows
+    attributes:
+      label: Windows version
